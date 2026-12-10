@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Choose ONS geography data</title>
+  <link rel="stylesheet" href="data-selector.css">
+
+</head>
+<body>
+  <div class="page">
+    <header>
+      <div>
+        <p class="eyebrow">ONS geography database</p>
+        <h1>Choose your data</h1>
+      </div>
+    </header>
+
+    <section class="toolbar" aria-label="Dataset options">
+      <fieldset>
+        <legend>Datasets</legend>
+        <div class="toggle-group" role="group" aria-label="Datasets">
+          <label class="toggle-btn"><input id="dataset-postcodes" type="checkbox" checked><span>Postcodes</span></label>
+          <label class="toggle-btn"><input id="dataset-uprns" type="checkbox" checked><span>UPRNs</span></label>
+        </div>
+      </fieldset>
+      <label class="search"><span class="control-label">Filter geographies</span><input id="filter" type="search" placeholder="e.g. ward, region"></label>
+    </section>
+
+    <div class="layout">
+      <main>
+        <section aria-labelledby="geography-heading">
+          <div class="section-heading">
+            <h2 id="geography-heading">Geography lookups</h2>
+            <p>Names are added to postcode and UPRN views.</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Geography</th><th scope="col">Available in</th><th scope="col">Database columns</th><th scope="col">Include</th></tr></thead>
+              <tbody id="geography-rows"><tr><td class="empty-state" colspan="4">Loading data choices…</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="boundaries" aria-labelledby="boundaries-heading">
+          <div class="section-heading">
+            <h2 id="boundaries-heading">Map boundaries</h2>
+            <p>Digital boundary polygons for England and Wales (December 2021).</p>
+          </div>
+          <div class="boundary-card">
+            <label class="boundary-header">
+              <input id="boundaries" type="checkbox">
+              <span>Include 2021 England and Wales boundaries</span>
+            </label>
+            <p class="boundary-desc">
+              Adds spatial geometry tables with R-Tree indexes to DuckDB. Required for point-in-polygon, buffer, and map distance queries with DuckDB's spatial extension (<code>LOAD spatial;</code>).
+            </p>
+            <div class="boundary-layers">
+              <div class="boundary-layer">
+                <span class="boundary-layer-name">Lower Layer Super Output Areas (LSOA)</span>
+                <span class="boundary-layer-meta">35,672 polygons · Table: lower_super_output_area (code, geometry)</span>
+                <p>Small statistical areas designed for consistent census reporting (~1,500 residents / 650 households).</p>
+              </div>
+              <div class="boundary-layer">
+                <span class="boundary-layer-name">Middle Layer Super Output Areas (MSOA)</span>
+                <span class="boundary-layer-meta">7,264 polygons · Table: middle_super_output_area (code, geometry)</span>
+                <p>Medium statistical areas built from groups of LSOAs (~7,500 residents / 3,200 households).</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="optional" aria-labelledby="optional-heading">
+          <div class="section-heading">
+            <h2 id="optional-heading">Optional code fields</h2>
+            <p>Codes without a name lookup.</p>
+          </div>
+          <div id="optional-fields" class="optional-list"></div>
+          <p class="required-note">Postcode and UPRN identifiers, coordinates, and postcode geometry are retained when their dataset is selected.</p>
+        </section>
+      </main>
+
+      <aside aria-labelledby="command-heading">
+        <h2 id="command-heading">Build commands</h2>
+        <p id="selection-summary" class="summary">Select datasets and geographies to generate build commands.</p>
+        <button id="download-config" class="action-button" type="button" disabled>Download selected config</button>
+        <div class="command">
+          <div class="command-header">
+            <h3>Download</h3>
+            <button class="copy-icon-btn" type="button" data-target="download-command" title="Copy download command" aria-label="Copy download command">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+            </button>
+          </div>
+          <pre id="download-command">Select a dataset</pre>
+        </div>
+        <div class="command">
+          <div class="command-header">
+            <h3>Prepare</h3>
+            <button class="copy-icon-btn" type="button" data-target="process-command" title="Copy prepare command" aria-label="Copy prepare command">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+            </button>
+          </div>
+          <pre id="process-command">Select a dataset</pre>
+        </div>
+        <div class="command">
+          <div class="command-header">
+            <h3>Build</h3>
+            <button class="copy-icon-btn" type="button" data-target="build-command" title="Copy build command" aria-label="Copy build command">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+            </button>
+          </div>
+          <pre id="build-command">Select a dataset</pre>
+        </div>
+        <p id="notice" class="notice" role="status"></p>
+      </aside>
+    </div>
+
+    <footer>See the <a href="configuration.md">configuration guide</a> for more details on field mapping.</footer>
+  </div>
+
+  <script src="data-selector.js" defer></script>
+
+</body>
+</html>

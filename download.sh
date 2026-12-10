@@ -4,13 +4,16 @@ set -euo pipefail
 cd "$(dirname "$0")"
 dataset=onspd
 with_boundaries=false
+force=false
 onspd_url=https://www.arcgis.com/sharing/rest/content/items/9e5a92a3cfb14dc7ad43d6ea7a7b8c7f/data
 nsul_url=https://www.arcgis.com/sharing/rest/content/items/03c840334eb3496a97574abe1f86af10/data
 nsul_format=zip
 lsoa_url=https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/Lower_layer_Super_Output_Areas_December_2021_Boundaries_EW_BGC_V5/FeatureServer/replicafilescache/Lower_layer_Super_Output_Areas_December_2021_Boundaries_EW_BGC_V5_-7764840717091613250.geojson
 msoa_url=https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/Middle_layer_Super_Output_Areas_December_2021_Boundaries_EW_BGC_V3/FeatureServer/replicafilescache/Middle_layer_Super_Output_Areas_December_2021_Boundaries_EW_BGC_V3_4916445166053426.geojson
-force=false
 
+# Purpose: Show the supported download options.
+# Arguments: None.
+# Output: Writes help text to standard output.
 usage() {
 	printf '%s\n' \
 		'Usage: bash download.sh [options]' \

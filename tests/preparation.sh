@@ -6,9 +6,28 @@ workspace=$(mktemp -d)
 trap 'rm -rf "$workspace"' EXIT
 cp "$repository/download.sh" "$repository/process.sh" "$workspace/"
 cp "$repository/createdb.sh" "$repository"/load_*.sql "$workspace/"
+cp "$repository/mapping.py" "$repository/mappings.json" "$workspace/"
+cp "$repository/mappings.json" "$workspace/minimal-mappings.json"
+python3 - "$workspace/mappings.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1]) as mapping_file:
+    config = json.load(mapping_file)
+for lookup in config['lookups'].values():
+    lookup['enabled'] = True
+for dataset in config['datasets'].values():
+    for field in dataset['fields']:
+        field['enabled'] = True
+with open(sys.argv[1], 'w') as mapping_file:
+    json.dump(config, mapping_file)
+PY
 cp -R "$repository/schema" "$workspace/"
 mkdir -p "$workspace/source/Data/multi_csv" "$workspace/source/Documents"
 cd "$workspace/source"
+# Purpose: Write one synthetic NSUL record to a fixture CSV.
+# Arguments: UPRN, LSOA code, MSOA code, output path, optional country code, optional rural class.
+# Output: Creates a CSV fixture with the requested record.
 write_nsul_fixture() {
     printf '%s\n%s\n' \
         'UPRN,GRIDGB1E,GRIDGB1N,PCDS,OA21CD,CTY26CD,CED25CD,LAD26CD,WD26CD,HLTH19CD,CTRY26CD,RGN26CD,PCON24CD,EER20CD,TTWA15CD,ITL25CD,NPARK16CD,LSOA21CD,MSOA21CD,WZ11CD,SICBL26CD,BUA24CD,BUASD11CD,RUC21IND,OAC21IND,LEP21CD1,LEP21CD2,PFA23CD,IMD25IND' \
@@ -16,14 +35,7 @@ write_nsul_fixture() {
         > "$4"
 }
 write_nsul_fixture 100000000001 E01034532 E02006682 nsul.csv
-duckdb -bail -c "COPY (SELECT uprn, gridgb1e, gridgb1n, pcds,
-    oa21cd, cty26cd, ced25cd, lad26cd,
-    wd26cd, hlth19cd, ctry26cd, rgn26cd,
-    pcon24cd, eer20cd, ttwa15cd, itl25cd,
-    npark16cd, lsoa21cd, msoa21cd, wz11cd,
-    sicbl26cd, bua24cd, buasd11cd, ruc21ind,
-    oac21ind, lep21cd1, lep21cd2, pfa23cd,
-    imd25ind FROM read_csv('nsul.csv', all_varchar = true)) TO 'nsul.parquet';"
+duckdb -bail -f "$repository/tests/sql/nsul-fixture-parquet.sql"
 printf '%s\n' \
     'pcds,doterm,cty26cd,ced25cd,lad26cd,wd26cd,east1m,north1m,ctry26cd,rgn26cd,pcon24cd,oa11cd,lsoa11cd,msoa11cd,bua24cd,ruc11ind,imd25ind,oa21cd,lsoa21cd,msoa21cd,lat,long' \
     'BA15 1DS,,E99999999,E99999999,E06000054,E05013407,382678,160818,E92000001,E12000009,E14001356,E00163467,E01032050,E02006682,E63012462,D1,27325,E00163467,E01034532,E02006682,51.346176,-2.250094' \
@@ -85,6 +97,9 @@ for area in lsoa msoa; do
 done
 source_url=file://$workspace/source
 
+# Purpose: Confirm that a command exits with an error.
+# Arguments: Command and its arguments.
+# Output: Prints an error and exits if the command unexpectedly succeeds.
 expect_failure() {
     if "$@"; then
         printf 'Expected failure: %s\n' "$*" >&2
@@ -92,6 +107,9 @@ expect_failure() {
     fi
 }
 
+# Purpose: Check that lookup CSV and Parquet files exist and contain the same rows.
+# Arguments: Dataset name and expected number of geography lookup files.
+# Output: Exits on a missing file, wrong file count, or row mismatch.
 assert_lookup_files() {
     local source=$1 expected=$2 parquet_file csv_file columns
     local -a lookup_files
@@ -106,15 +124,8 @@ assert_lookup_files() {
         if [[ "$parquet_file" == */output_area_classification_21.parquet ]]; then
             columns='code, name, group_name, supergroup_name'
         fi
-        LOOKUP_CSV="$csv_file" LOOKUP_PARQUET="$parquet_file" duckdb -bail -noheader -list -c "
-            SELECT CASE WHEN count(*) = 0 THEN true ELSE error('CSV/Parquet lookup mismatch') END
-            FROM (
-                (SELECT $columns FROM read_csv(getenv('LOOKUP_CSV'), header = true, delim = ',', all_varchar = true)
-                 EXCEPT ALL SELECT $columns FROM read_parquet(getenv('LOOKUP_PARQUET')))
-                UNION ALL
-                (SELECT $columns FROM read_parquet(getenv('LOOKUP_PARQUET'))
-                 EXCEPT ALL SELECT $columns FROM read_csv(getenv('LOOKUP_CSV'), header = true, delim = ',', all_varchar = true))
-            );"
+        LOOKUP_CSV="$csv_file" LOOKUP_PARQUET="$parquet_file" LOOKUP_COLUMNS="$columns" \
+            duckdb -bail -noheader -list -f "$repository/tests/sql/compare-lookup-files.sql"
     done
 }
 
@@ -213,34 +224,39 @@ bash process.sh --dataset nsul --with-boundaries
 bash process.sh --dataset all --with-boundaries
 [[ -z "$(find data -name 'process.*' -print)" ]]
 bash createdb.sh --dataset all --with-boundaries
-duckdb -bail -noheader -list ons-all-boundaries.duckdb <<'SQL'
-LOAD spatial;
-SELECT CASE WHEN count(*) = 1 THEN true ELSE error('Combined import failed') END
-FROM vw_uprns n
-JOIN lower_super_output_area l ON n.lower_super_output_area_21_code = l.code
-JOIN middle_super_output_area m ON n.middle_super_output_area_21_code = m.code
-JOIN postcodes p ON p.lower_super_output_area_21_code = l.code
-WHERE ST_Contains(l.geometry, ST_Point(p.longitude, p.latitude));
-SELECT CASE WHEN count(*) = 1 THEN true ELSE error('NSUL extra geography names failed') END
-FROM vw_uprns
-WHERE uprn = 100000000001 AND health_area_name = 'Test health area'
-    AND county_name = '(pseudo) England (UA/MD/LB)'
-    AND travel_to_work_area_name = 'Test travel area'
-    AND international_territorial_level_name = 'Test LAU1 area'
-    AND lower_super_output_area_21_name = 'Test LSOA'
-    AND middle_super_output_area_21_name = 'Test MSOA'
-    AND rural_urban_21_name = 'Test EW rural classification'
-    AND output_area_classification_21_name = 'Test OAC subgroup'
-    AND output_area_classification_21_group_name = 'Test OAC group'
-    AND output_area_classification_21_supergroup_name = 'Test OAC supergroup';
-SELECT CASE WHEN count(*) = 1 THEN true ELSE error('Scottish NSUL geography names failed') END
-FROM vw_uprns
-WHERE uprn = 100000000002 AND country_name = 'Scotland'
-    AND lower_super_output_area_21_name = 'Test Scottish data zone'
-    AND middle_super_output_area_21_name = 'Test Scottish intermediate zone'
-    AND rural_urban_21_name = 'Test Scottish rural classification';
-SELECT CASE WHEN count(*) = 1 THEN true ELSE error('Documented NSUL lookup supplement missing') END
-FROM middle_super_output_area_21
-WHERE code = 'E02000781' AND name = 'Redbridge 031';
-SQL
+duckdb -bail -noheader -list ons-all-boundaries.duckdb \
+    -f "$repository/tests/sql/verify-combined-boundary-build.sql"
 printf 'All preparation tests passed.\n'
+
+mv data/lookups data/full-lookups
+bash process.sh --dataset all --config minimal-mappings.json
+assert_lookup_files onspd 4
+assert_lookup_files nsul 6
+duckdb -bail -noheader -list -c "SELECT CASE WHEN count(*) = 10 THEN true ELSE error('Disabled NSUL columns were retained') END FROM (DESCRIBE 'data/prepared/nsul.parquet');"
+bash createdb.sh --dataset all --config minimal-mappings.json --output minimal.duckdb
+duckdb -bail -noheader -list minimal.duckdb -c "SELECT CASE WHEN count(*) = 8 THEN true ELSE error('Disabled lookup tables were retained') END FROM information_schema.tables WHERE table_type = 'BASE TABLE';"
+printf 'Minimal preparation and build passed.\n'
+
+python3 - <<'PY'
+import json
+
+with open('minimal-mappings.json') as mapping_file:
+    config = json.load(mapping_file)
+for geography, lookup in config['lookups'].items():
+    lookup['enabled'] = geography == 'country'
+config['lookups']['country']['table'] = 'nation'
+config['lookups']['country']['nsul'][0][2] = 'CTRY25CD'
+with open('renamed-mappings.json', 'w') as mapping_file:
+    json.dump(config, mapping_file)
+config['lookups']['country']['enabled'] = False
+with open('no-lookups.json', 'w') as mapping_file:
+    json.dump(config, mapping_file)
+PY
+bash process.sh --dataset nsul --config renamed-mappings.json
+[[ -f data/lookups/nsul/nation.parquet && -f data/lookups/nsul/nation.csv ]]
+bash createdb.sh --dataset nsul --config renamed-mappings.json --output renamed.duckdb
+duckdb -bail -noheader -list renamed.duckdb -c "SELECT CASE WHEN count(*) = 1 THEN true ELSE error('Configured headers and names were ignored') END FROM vw_uprns WHERE nation_code = 'E92000001' AND nation_name = 'E92000001';"
+bash process.sh --dataset nsul --config no-lookups.json --nsul-file source/nsul-no-lookups.zip --nsul-member nsul.csv
+bash createdb.sh --dataset nsul --config no-lookups.json --nsul-lookups-dir missing --output no-lookups.duckdb
+duckdb -bail -noheader -list no-lookups.duckdb -c "SELECT CASE WHEN count(*) = 1 THEN true ELSE error('Empty lookup selection was ignored') END FROM information_schema.tables WHERE table_type = 'BASE TABLE';"
+printf 'Renamed and empty-lookup preparation passed.\n'
