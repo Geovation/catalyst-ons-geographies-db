@@ -1,140 +1,73 @@
-# ONS Geography database
+# ONS geographies in DuckDB
 
-This is a repository for storing and querying Office for National Statistics data in the geoparquet file format and importing into a DuckDB database. It initially primarily uses the ONS Postcode Directory (ONSPD) and associated lookups.
+Build local DuckDB databases from Office for National Statistics (ONS) postcode and address geography data. Use postcode and Unique Property Reference Number (UPRN) geography tables in applications or analysis.
 
-## Introduction
+## Getting started
 
-[DuckDB](https://duckdb.org/) is a fast in-process database system. It is designed for analytical workloads and can be used as a library in other applications. We are compiling a number of scripts to import ONS geographies into DuckDB, where they will then be available to embed in applications.
-
-The outcome will be to produce and quickly update a duckdb database that can be used to query ONS geographies.
-
-## Setup
-
-- [Duck DB](https://duckdb.org/) CLI - installed via brew
-- [PlanetLab's GPQ](https://github.com/planetlabs/gpq) - installed via brew
-- [GDAL](https://gdal.org/) - installed via brew
+You need DuckDB 1.5 or newer, Python 3, `curl`, and `unzip`. GDAL and GPQ are required only for boundary polygons. On macOS, install them with Homebrew:
 
 ```bash
-brew install duckdb
-brew install planetlabs/gpq
-brew install gdal
+brew install duckdb gdal
+brew install planetlabs/tap/gpq
 ```
 
-### Downloading and processing the data
+For other platforms, see the official installation guides for [DuckDB](https://duckdb.org/docs/installation/), [GDAL](https://gdal.org/download.html), and [GPQ](https://github.com/planetlabs/gpq).
 
-Census boundaries and the ONS postcode directory are downloaded from the ONS Geoportal.
+## Build a database
+
+The default build creates a postcode database. Download the data, prepare it, and build the DuckDB file:
 
 ```bash
-./download.sh
+bash download.sh
+bash process.sh
+bash createdb.sh
 ```
 
-When the downloads are done the data is processed to create a number of geoparquet files.
+The output is `ons-onspd.duckdb`. To include UPRN data as well, use `--dataset all` in each step. The scripts download source data but do not publish or include a ready-made database.
 
-```bash
-./process.sh
-```
+Open the database with `duckdb ons-onspd.duckdb`. Postcode databases need DuckDB's Spatial extension for geometry queries:
 
-These are pre-generated as part of this repository, and can be found in the `data` directory.
-
-- `lsoas.parquet` - Lower Super Output Areas
-- `msoas.parquet` - Middle Super Output Areas
-- `ons_postcode_directory.parquet` - A selection of columns from the ONS Postcode Directory
-
-### Importing the data into DuckDB
-
-The geoparquet files can be imported into DuckDB using a shell script.
-
-```bash
-./createpostcodesdb.sh
-```
-
-This creates a file named `ons_postcodes.duckdb` which can be used to query the data.
-
-## Release
-
-When a new release is generated in GitHub for this repository, the duckdb database file will be added to the release page as a build item, so there is no need to run the above commands if you simply want the database file.
-
-See the [releases page](https://github.com/Geovation/catalyst-ons-geographies/releases) for the latest release.
-
-## Usage
-
-With duckdb installed the database can be launched:
-
-```
-duckdb ons_postcodes.duckdb
-```
-
-Whenever loading the database the following commands should be run to enable the geospatial functions:
-
-```
+```sql
 LOAD spatial;
 ```
 
-### Querying the database
+See [query examples](docs/queries.md) for postcode and UPRN lookups.
 
-The database can be queried using SQL.
+## Tests
 
-#### Find a postcode
+Run the local test suites with:
 
-```sql
-SELECT * FROM vw_postcodes where replace(postcode, ' ', '') = 'BA151DS';
+```bash
+bash tests/clean.sh
+bash tests/preparation.sh
+bash tests/build.sh
 ```
 
-The results of the above query would be:
+The tests use synthetic fixtures rather than downloading full ONS datasets. See [operations and testing](docs/operations.md) for dependencies and expected test diagnostics.
 
-| Column Name                                 | Value                                 |
-| ------------------------------------------- | ------------------------------------- |
-| postcode                                    | BA15 1DS                              |
-| date_of_termination                         |                                       |
-| county_code                                 | E99999999                             |
-| county_name                                 | (pseudo) England (UA/MD/LB)           |
-| county_electoral_division_code              | E99999999                             |
-| county_electoral_division_name              |                                       |
-| local_authority_district_code               | E06000054                             |
-| local_authority_district_name               | Wiltshire                             |
-| ward_code                                   | E05013407                             |
-| ward_name                                   | Bradford-on-Avon South                |
-| easting                                     | 382678                                |
-| northing                                    | 160818                                |
-| country_code                                | E92000001                             |
-| country_name                                | England                               |
-| region_code                                 | E12000009                             |
-| region_name                                 | South West                            |
-| westminster_parliamentary_constituency_code | E14001356                             |
-| westminster_parliamentary_constituency_name | Melksham and Devizes                  |
-| output_area_11_code                         | E00163467                             |
-| lower_super_output_area_11_code             | E01032050                             |
-| middle_super_output_area_11_code            | E02006682                             |
-| built_up_area_24_code                       | E63012462                             |
-| built_up_area_name                          | Bradford-on-Avon                      |
-| rural_urban_11_code                         | D1                                    |
-| rural_urban_11_name                         | (England/Wales) Rural town and fringe |
-| index_multiple_deprivation_rank             | 27325                                 |
-| output_area_21_code                         | E00163467                             |
-| lower_super_output_area_21_code             | E01034532                             |
-| middle_super_output_area_21_code            | E02006682                             |
-| longitude                                   | -2.250094                             |
-| latitude                                    | 51.346176                             |
-| geometry                                    | POINT (-2.250094 51.346176)           |
+## Documentation
 
-#### Find a postcode by point
+- [Interactive Data Selector (Web)](https://geovation.github.io/catalyst-ons-geographies-db/data-selector.html) — choose your datasets and geographies to generate custom configuration and build commands ([local file](docs/data-selector.html))
+- [Data sources and coverage](docs/data-sources.md)
+- [Operations: download, prepare, build, and clean](docs/operations.md)
+- [Configure included geographies](docs/configuration.md)
+- [Query examples](docs/queries.md)
+- [Database sizes and releases](docs/releases.md)
 
-It is also possible to reverse geocode and find the postcode and associated ONS data for a given point. It's important to note that as the ONS postcode lookup is best fit, the results may not be 100% accurate for the given point. The following query uses the date_of_termination field to filter out postcodes that are no longer in use.
+## Built with
 
-```sql
-SELECT
-  st_distance(ST_Point(-2.250, 51.346), geometry) as distance,
-  *
-FROM vw_postcodes
-WHERE ST_Within(geometry, ST_Buffer(ST_Point(-2.250, 51.346), 0.01))
-AND date_of_termination IS NULL
-ORDER BY distance ASC LIMIT 1;
-```
+- [DuckDB](https://duckdb.org/) for data preparation and the output database
+- Python standard library for mapping configuration and SQL generation
+- [GDAL](https://gdal.org/) and [GPQ](https://github.com/planetlabs/gpq) for optional boundary preparation
 
-#### Find multiple postcodes
+## License and data terms
 
-You can also find multiple postcodes by using the `IN` clause.
+The project code is licensed under the [MIT License](LICENSE). ONS datasets have separate terms; check the terms for each source and release before redistributing data or database files. See [data sources and coverage](docs/data-sources.md).
 
-```sql
-SELECT * FROM vw_postcodes where replace(postcode, ' ', '') IN ('BA151DS', 'BA151DT');
-```
+## Contributing
+
+Bug reports and pull requests are welcome through the [GitHub repository](https://github.com/Geovation/catalyst-ons-geographies).
+
+## Maintainer
+
+The project is maintained by [Geovation](https://github.com/Geovation).
